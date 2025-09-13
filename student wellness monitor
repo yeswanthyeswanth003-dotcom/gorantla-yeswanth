@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Student Wellness Monitor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background: #f4f4f9;
+    }
+
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: auto;
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.1);
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+    }
+
+    button {
+      background: #4CAF50;
+      color: white;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    button:hover {
+      background: #45a049;
+    }
+
+    .mood-boxes {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 15px;
+      margin-top: 20px;
+    }
+
+    .mood-box {
+      background: #f4f4f4;
+      padding: 20px;
+      text-align: center;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 18px;
+      transition: 0.3s;
+      border: 2px solid transparent;
+    }
+
+    .mood-box:hover {
+      background: #e8f5e9;
+      border-color: #4CAF50;
+      transform: scale(1.05);
+    }
+
+    .mood-box.selected {
+      background: #c8e6c9;
+      border-color: #4CAF50;
+    }
+
+    canvas {
+      margin-top: 25px;
+    }
+
+    .tips {
+      margin-top: 20px;
+      padding: 15px;
+      background: #e8f5e9;
+      border-radius: 8px;
+      border-left: 5px solid #4CAF50;
+      font-size: 14px;
+    }
+
+    #moodSection {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Student Wellness Monitor</h1>
+
+  <div class="container">
+    <!-- Student Form -->
+    <div id="studentForm">
+      <div class="form-group">
+        <label for="studentName">Name:</label>
+        <input type="text" id="studentName" placeholder="Enter your name">
+      </div>
+      <div class="form-group">
+        <label for="rollNumber">Roll Number:</label>
+        <input type="text" id="rollNumber" placeholder="Enter your roll number">
+      </div>
+      <button onclick="startWellness()">Start Wellness Check</button>
+    </div>
+
+    <!-- Mood Section -->
+    <div id="moodSection">
+      <h3>Hi <span id="displayName"></span>, how are you feeling today?</h3>
+
+      <div class="mood-boxes">
+        <div class="mood-box" data-mood="Happy">😊 Happy</div>
+        <div class="mood-box" data-mood="Excited">🤩 Excited</div>
+        <div class="mood-box" data-mood="Calm">😌 Calm</div>
+        <div class="mood-box" data-mood="Sad">😢 Sad</div>
+        <div class="mood-box" data-mood="Stressed">😫 Stressed</div>
+      </div>
+
+      <canvas id="moodChart"></canvas>
+
+      <div class="tips" id="tipBox" style="display: none;"></div>
+    </div>
+  </div>
+
+  <script>
+    let moodData = JSON.parse(localStorage.getItem("moods")) || [];
+    let student = null;
+
+    const moodTips = {
+      "Happy": "Keep spreading positivity! Try to do something nice for someone today.",
+      "Excited": "Channel your energy into a fun project or exercise!",
+      "Calm": "Enjoy your peace. Try deep breathing or meditation to stay centered.",
+      "Sad": "It's okay to feel sad. Talk to a friend or write down your feelings.",
+      "Stressed": "Take a break and breathe deeply. A short walk can really help."
+    };
+
+    function getMoodScore(mood) {
+      switch(mood) {
+        case "Happy": return 5;
+        case "Excited": return 4;
+        case "Calm": return 3;
+        case "Sad": return 2;
+        case "Stressed": return 1;
+        default: return 0;
+      }
+    }
+
+    function getTodayDate() {
+      const d = new Date();
+      return d.toISOString().split('T')[0]; // YYYY-MM-DD
+    }
+
+    function updateChart() {
+      const ctx = document.getElementById('moodChart').getContext('2d');
+
+      // Sort by date
+      moodData.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      const labels = moodData.map(entry => entry.date);
+      const moodScore = moodData.map(entry => getMoodScore(entry.mood));
+
+      if (window.moodChart) {
+        window.moodChart.destroy();
+      }
+
+      window.moodChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Mood Trend',
+            data: moodScore,
+            borderColor: '#4CAF50',
+            backgroundColor: 'rgba(76, 175, 80, 0.2)',
+            fill: true,
+            tension: 0.3,
+            pointBackgroundColor: '#4CAF50'
+          }]
+        },
+        options: {
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                stepSize: 1,
+                callback: function(value) {
+                  const moodLabels = ["", "Stressed", "Sad", "Calm", "Excited", "Happy"];
+                  return moodLabels[value] || value;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function selectMood(mood) {
+      const today = getTodayDate();
+
+      // Remove today's previous mood if exists
+      moodData = moodData.filter(entry => entry.date !== today);
+
+      moodData.push({ date: today, mood: mood });
+      localStorage.setItem("moods", JSON.stringify(moodData));
+
+      const tipBox = document.getElementById("tipBox");
+      tipBox.innerText = student.name + ", " + moodTips[mood];
+      tipBox.style.display = "block";
+
+      updateChart();
+    }
+
+    document.querySelectorAll('.mood-box').forEach(box => {
+      box.addEventListener('click', () => {
+        document.querySelectorAll('.mood-box').forEach(b => b.classList.remove('selected'));
+        box.classList.add('selected');
+        const mood = box.getAttribute('data-mood');
+        selectMood(mood);
+      });
+    });
+
+    function startWellness() {
+      const name = document.getElementById("studentName").value.trim();
+      const roll = document.getElementById("rollNumber").value.trim();
+
+      if (!name || !roll) {
+        alert("Please enter both name and roll number.");
+        return;
+      }
+
+      student = { name: name, roll: roll };
+
+      // Hide form, show mood section
+      document.getElementById("studentForm").style.display = "none";
+      document.getElementById("moodSection").style.display = "block";
+      document.getElementById("displayName").innerText = name;
+
+      updateChart();
+    }
+  </script>
+</body>
+</html>
+
+ 
